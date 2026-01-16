@@ -1,0 +1,1 @@
+{"version":3,"file":"language_model.js","sourceRoot":"","sources":["../../src/lib/language_model.ts"],"names":[],"mappings":"AAAA,OAAO,EAAE,QAAQ,EAAE,MAAM,iBAAiB,CAAC;AAE3C,SAAS,mBAAmB,CAC1B,MAAc,EACd,QAAgB,sBAAsB;IAEtC,OAAO,IAAI,QAAQ,CAAC;QAClB,MAAM;QACN,KAAK;QACL,SAAS,EAAE,IAAI;KAChB,CAAC,CAAC;AACL,CAAC;AAED,OAAO,EAAE,mBAAmB,EAAE,CAAC"}

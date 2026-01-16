@@ -1,0 +1,130 @@
+import {} from "express";
+import { ErrorHandler } from "../utils/err_handler.js";
+import { ResponseHandler } from "../utils/res_handler.js";
+import { fileQueue } from "../queue/file.queue.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+import { User } from "../models/user.model.js";
+import { File } from "../models/file.model.js";
+import { createEmbeddingModel, createVectorStore, } from "../lib/embedding_model.js";
+import { createLanguageModel } from "../lib/language_model.js";
+import mongoose from "mongoose";
+import { ObjectId } from "mongodb";
+const getUserFiles = asyncHandler(async function (req, res, next) {
+    const userId = req.user?._id;
+    if (!userId) {
+        return next(new ErrorHandler("Unauthorized", 401));
+    }
+    const files = await File.find({ userId }).sort({ createdAt: -1 });
+    return res.status(200).json(new ResponseHandler("User files fetched successfully", 200, {
+        files,
+    }));
+});
+const uploadFile = asyncHandler(async function (req, res, next) {
+    if (!req.file) {
+        return next(new ErrorHandler("No file uploaded", 400));
+    }
+    // Create File Document first
+    const fileDoc = await File.create({
+        filename: req.file.filename,
+        originalname: req.file.originalname,
+        path: req.file.path,
+        size: req.file.size,
+        userId: req.user?._id,
+        status: "pending",
+    });
+    // Add to Queue for processing
+    await fileQueue.add("file-upload", {
+        fileId: fileDoc._id,
+        path: req.file.path,
+        filename: req.file.filename,
+        originalname: req.file.originalname,
+        userId: req.user?._id,
+        cohereAPIKey: process.env.COHERE_API_KEY,
+    });
+    return res.status(200).json(new ResponseHandler("File uploaded successfully, processing started", 200, {
+        file: fileDoc,
+    }));
+});
+const chatWithFile = asyncHandler(async function (req, res, next) {
+    console.log("chat controller hits!");
+    const user = await User.findById(req.user?._id);
+    if (!user) {
+        return next(new ErrorHandler("User not found", 404));
+    }
+    const { userQuery, messagesHistory, fileId } = req.body;
+    const file = await File.findById(fileId);
+    if (!file) {
+        return next(new ErrorHandler("File not found", 404));
+    }
+    console.log(file.filename);
+    console.log("I got everything!");
+    // Use single global collection
+    if (!mongoose.connection.db) {
+        throw new Error("MongoDB connection not established");
+    }
+    const collection = mongoose.connection.db.collection("vectors");
+    const embeddings = createEmbeddingModel(String(process.env.COHERE_API_KEY));
+    const vectorStore = createVectorStore(embeddings, collection);
+    const llm = createLanguageModel(String(process.env.GROQ_API_KEY));
+    console.log("I got models");
+    let finalQuery = userQuery;
+    // 1. Refine Query if History Exists
+    if (messagesHistory && messagesHistory.length > 0) {
+        const historyText = messagesHistory
+            .map((msg) => `${msg.role}: ${msg.content}`)
+            .join("\n");
+        const REFINE_PROMPT = `
+    Given the following conversation and a follow up question, rephrase the follow up question to be a standalone question. Don not answer this!
+    
+    Chat History:
+    ${historyText}
+    
+    Follow Up Input: ${userQuery}
+    
+    Standalone question:`;
+        const refinedResponse = await llm.invoke([
+            { role: "user", content: REFINE_PROMPT },
+        ]);
+        finalQuery = refinedResponse.content;
+        console.log("Refined Query:", finalQuery);
+    }
+    // 2. Retrieve Context with (Refined) Query
+    // 2. Retrieve Context with (Refined) Query
+    // 2. Retrieve Context with (Refined) Query
+    try {
+        const ret = vectorStore?.asRetriever({
+            k: 2,
+            // filter: {
+            //   preFilter: {
+            //     "metadata.userId": { $eq: user?._id },
+            //     "metadata.filename": { $eq: file.filename },
+            //   },
+            // },
+        });
+        console.log("Retriever created, invoking with query:", finalQuery);
+        const context = await ret.invoke(finalQuery);
+        console.log("Context retrieved, docs count:", context.length);
+        // 3. Generate Final Answer
+        const SYSTEM_PROMPT = `
+    You are a helpful AI Assistant. Answer the user query based ONLY on the available context from their uploaded documents.
+    If the answer is not in the context, say you don't know.
+    
+    Context:
+    ${JSON.stringify(context)}
+    `;
+        const chatResult = await llm.invoke([
+            { role: "system", content: SYSTEM_PROMPT },
+            { role: "user", content: finalQuery },
+        ]);
+        console.log("Chat Result:", chatResult.content);
+        return res
+            .status(200)
+            .json(new ResponseHandler("Chat response", 200, chatResult));
+    }
+    catch (error) {
+        console.error("Error during RAG process:", error);
+        return next(new ErrorHandler("Error processing chat request", 500));
+    }
+});
+export { uploadFile, chatWithFile, getUserFiles };
+//# sourceMappingURL=file.controller.js.map

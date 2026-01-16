@@ -1,0 +1,3 @@
+import { type NextFunction, type Request, type Response } from "express";
+export declare const errorMiddleware: (err: any, req: Request, res: Response, next: NextFunction) => Response<any, Record<string, any>>;
+//# sourceMappingURL=error.middleware.d.ts.map

@@ -1,0 +1,1 @@
+{"version":3,"file":"file.controller.d.ts","sourceRoot":"","sources":["../../src/controllers/file.controller.ts"],"names":[],"mappings":"AAAA,OAAO,EAAE,KAAK,YAAY,EAAE,KAAK,OAAO,EAAE,KAAK,QAAQ,EAAE,MAAM,SAAS,CAAC;AAezE,QAAA,MAAM,YAAY,oEAkBhB,CAAC;AAEH,QAAA,MAAM,UAAU,oEAkCd,CAAC;AAEH,QAAA,MAAM,YAAY,oEAqGhB,CAAC;AAEH,OAAO,EAAE,UAAU,EAAE,YAAY,EAAE,YAAY,EAAE,CAAC"}
