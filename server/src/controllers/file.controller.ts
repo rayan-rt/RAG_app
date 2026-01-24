@@ -16,7 +16,7 @@ import { ObjectId } from "mongodb";
 const getUserFiles = asyncHandler(async function (
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ) {
   const userId = req.user?._id;
 
@@ -29,14 +29,14 @@ const getUserFiles = asyncHandler(async function (
   return res.status(200).json(
     new ResponseHandler("User files fetched successfully", 200, {
       files,
-    })
+    }),
   );
 });
 
 const uploadFile = asyncHandler(async function (
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ) {
   if (!req.file) {
     return next(new ErrorHandler("No file uploaded", 400));
@@ -65,14 +65,69 @@ const uploadFile = asyncHandler(async function (
   return res.status(200).json(
     new ResponseHandler("File uploaded successfully, processing started", 200, {
       file: fileDoc,
-    })
+    }),
+  );
+});
+
+const deleteFile = asyncHandler(async function (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  const { _id: userId } = (req as any).user;
+  const { fileId } = req.params;
+
+  const file = await File.findOne({ _id: new ObjectId(fileId), userId });
+  if (!file) {
+    return next(
+      new ErrorHandler("File not found or you are unauthorized!", 404),
+    );
+  }
+
+  // Use single global collection for vectors
+  if (!mongoose.connection.db) {
+    throw new Error("MongoDB connection not established");
+  }
+  const collection = mongoose.connection.db.collection("vectors");
+
+  // DEL associated vectors
+  const vectorDeletion = await collection.deleteMany({
+    fileId: file._id,
+    userId: file.userId,
+  });
+
+  if (!vectorDeletion.acknowledged) {
+    return next(
+      new ErrorHandler(
+        "Failed to delete associated vectors. Operation not acknowledged.",
+        500,
+      ),
+    );
+  }
+
+  console.log(
+    `Deleted ${vectorDeletion.deletedCount} vectors for file ${file._id}`,
+  );
+
+  // DEL file document
+  await file.deleteOne();
+
+  return res.status(200).json(
+    new ResponseHandler(
+      "File and associated vectors deleted successfully",
+      200,
+      {
+        fileId: file._id,
+        vectorsDeleted: vectorDeletion.deletedCount,
+      },
+    ),
   );
 });
 
 const chatWithFile = asyncHandler(async function (
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ) {
   const user = await User.findById(req.user?._id);
   if (!user) {
@@ -164,4 +219,4 @@ const chatWithFile = asyncHandler(async function (
   }
 });
 
-export { uploadFile, chatWithFile, getUserFiles };
+export { uploadFile, deleteFile, chatWithFile, getUserFiles };
