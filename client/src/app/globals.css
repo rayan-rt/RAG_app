@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", system-ui, sans-serif;
+  --color-brand-primary: #6366f1;
+  --color-brand-secondary: #a855f7;
+  --color-surface-dark: #0f172a;
+  --color-surface-darker: #020617;
+}
+
+html,
+body {
+  height: 100%;
+  background-color: var(--color-surface-darker);
+  color: #f8fafc;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
